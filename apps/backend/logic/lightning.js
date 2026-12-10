@@ -9,6 +9,7 @@ const NodeError = require("models/errors.js").NodeError;
 
 const lndService = require("services/lnd.js");
 const bitcoindLogic = require("logic/bitcoind.js");
+const diskLogic = require("logic/disk.js");
 
 const constants = require("utils/const.js");
 const convert = require("utils/convert.js");
@@ -898,7 +899,8 @@ async function unlockWallet(password) {
 
   if (lndStatus.operational) {
     try {
-      await lndService.unlockWallet(password);
+      const { seedRecoveryInProgress } = await diskLogic.getJsonStore();
+      await lndService.unlockWallet(password, seedRecoveryInProgress);
 
       return;
     } catch (error) {
@@ -923,6 +925,31 @@ async function unlockWallet(password) {
   throw new LndError(
     "Lnd is not operational, therefore the wallet cannot be unlocked."
   );
+}
+
+// A seed recovery has to be requested again on every unlock until LND has
+// scanned up to the chain tip, so it is only forgotten once LND reports it as
+// finished. LND reports no recovery at all when it was unlocked without one.
+async function completeSeedRecovery() {
+  const { seedRecoveryInProgress } = await diskLogic.getJsonStore();
+
+  if (!seedRecoveryInProgress) {
+    return;
+  }
+
+  const { recoveryMode, recoveryFinished } = await lndService.getRecoveryInfo();
+
+  if (!recoveryMode) {
+    console.warn("Seed recovery is unfinished, but LND is not in recovery mode (it was unlocked without a recovery window)");
+
+    return;
+  }
+
+  // LND measures the recovery against the block height its Bitcoin node
+  // currently reports, so the chain has to be synced as well.
+  if (recoveryFinished && (await lndService.getInfo()).syncedToChain) {
+    await diskLogic.updateJsonStore({ seedRecoveryInProgress: false });
+  }
 }
 
 async function getVersion() {
@@ -1050,6 +1077,7 @@ module.exports = {
   payInvoice,
   sendCoins,
   unlockWallet,
+  completeSeedRecovery,
   getGeneralInfo,
   getRecoveryInfo,
   getVersion,

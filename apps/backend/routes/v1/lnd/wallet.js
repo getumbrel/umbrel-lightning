@@ -12,12 +12,20 @@ router.post(
   "/create",
   safeHandler(async (req, res) => {
     let seed = typeof req.body.seed === 'string' && req.body.seed.split(' ');
+    // Restoring an existing seed starts an on-chain scan for its funds that
+    // has to survive LND restarts. It is recorded before LND starts scanning
+    // so that a crash in between cannot lose it. A record left behind by a
+    // failed restore only makes the next unlock ask for a recovery, which
+    // then finishes straight away.
+    const seedRecoveryInProgress = Boolean(seed);
     console.log('Attempting to create new wallet...');
-    if (!seed) {
+    if (seedRecoveryInProgress) {
+      await diskLogic.updateJsonStore({seedRecoveryInProgress});
+    } else {
       ({seed} = await lightningLogic.generateSeed());
     }
     await lightningLogic.initializeWallet(constants.LND_WALLET_PASSWORD, seed);
-    await diskLogic.updateJsonStore({seed})
+    await diskLogic.updateJsonStore({seed, seedRecoveryInProgress})
     console.log('Wallet created!');
     res.json({success: true});
   })

@@ -111,5 +111,6 @@ test('subsequent calls read a rotated macaroon from disk',async()=>{
 test('wallet creation and unlock work with TLS before a macaroon exists',async()=>{
   fs.unlinkSync(path.join(dir,'admin.macaroon'));assert.deepEqual((await lnd.generateSeed()).cipherSeedMnemonic,['synthetic-seed']);
   assert.deepEqual(await lnd.initWallet({password:'synthetic-password',mnemonic:['synthetic-seed']}),['synthetic-seed']);assert.deepEqual(lastRequest.wallet_password,Buffer.from('synthetic-password'));assert.equal(lastRequest.recovery_window,250);
-  await lnd.unlockWallet('synthetic-password');assert.deepEqual(lastRequest.wallet_password,Buffer.from('synthetic-password'));
+  await lnd.unlockWallet('synthetic-password');assert.deepEqual(lastRequest.wallet_password,Buffer.from('synthetic-password'));assert.equal(lastRequest.recovery_window,0);
+  await lnd.unlockWallet('synthetic-password',true);assert.deepEqual(lastRequest.wallet_password,Buffer.from('synthetic-password'));assert.equal(lastRequest.recovery_window,250);
 });

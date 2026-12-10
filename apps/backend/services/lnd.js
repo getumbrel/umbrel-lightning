@@ -620,12 +620,19 @@ function sendPayment(paymentRequest, amt, paymentAmount) {
   );
 }
 
-function unlockWallet(password) {
+function unlockWallet(password, resumeRecovery) {
   const passwordBuff = Buffer.from(password, "utf8");
 
   const rpcPayload = {
     wallet_password: passwordBuff,
   };
+
+  // LND only scans the chain for a restored seed's funds when the request
+  // that opens the wallet carries a recovery window. It resumes from the last
+  // block it scanned, so asking again after a restart continues the recovery.
+  if (resumeRecovery) {
+    rpcPayload.recovery_window = DEFAULT_RECOVERY_WINDOW;
+  }
 
   // TODO how to determine if wallet is already unlocked?
   // This will throw code 12 unimplemented, which is not very helpful

@@ -86,6 +86,11 @@ const initLnd = async () => {
     const {operational, unlocked} = await lightningLogic.getStatus();
     if (unlocked) {
       console.log('LND already unlocked!');
+      try {
+        await lightningLogic.completeSeedRecovery();
+      } catch (error) {
+        console.log(`Checking seed recovery failed: "${error.message}"`);
+      }
       return;
     }
     if (operational) {
